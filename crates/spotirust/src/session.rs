@@ -516,9 +516,6 @@ impl Desk {
         d.v.transition_at = -1.;
         d.v.entered = -1.;
         d.jobs.history();
-        if user_data::OWN_NAME.is_none() {
-            d.updater.check(false)
-        }
         d
     }
     pub fn history_items(&self) -> Vec<RecentItem> {
