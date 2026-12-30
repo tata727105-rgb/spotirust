@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Spotirust
+GenericName=Music Player
+Comment=Independent Spotify client
+Exec=Spotirust
+Icon=io.github.tata727105.Spotirust
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;spotify;player;streaming;
+StartupNotify=true
+StartupWMClass=io.github.tata727105.Spotirust

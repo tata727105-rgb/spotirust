@@ -1,0 +1,17 @@
+[package]
+name = "spotirust-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "spotirust-cli"
+path = "src/main.rs"
+
+[dependencies]
+spotirust-core = { path = "../spotirust-core" }
+spotirust-proto = { path = "../spotirust-proto" }
+spotirust-audio = { path = "../spotirust-audio" }
+spotirust-player = { path = "../spotirust-player" }
+serde_json.workspace = true
+tokio.workspace = true

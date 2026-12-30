@@ -1,0 +1,44 @@
+app-id: io.github.tata727105.Spotirust
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: Spotirust
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=dri
+  - --own-name=org.mpris.MediaPlayer2.spotirust
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --filesystem=xdg-music:ro
+modules:
+  - name: spotirust
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/spotirust/cargo
+        CARGO_NET_OFFLINE: 'true'
+    build-commands:
+      - cargo --offline fetch --locked --manifest-path Cargo.toml --verbose
+      - cargo --offline build --locked --release --workspace --verbose
+      - install -Dm755 target/release/Spotirust /app/bin/Spotirust
+      - install -Dm755 target/release/spotirust-cli /app/bin/spotirust-cli
+      - install -Dm644 io.github.tata727105.Spotirust.desktop /app/share/applications/io.github.tata727105.Spotirust.desktop
+      - install -Dm644 io.github.tata727105.Spotirust.metainfo.xml /app/share/metainfo/io.github.tata727105.Spotirust.metainfo.xml
+      - install -Dm644 assets/spotirust_logo_512.png /app/share/icons/hicolor/512x512/apps/io.github.tata727105.Spotirust.png
+      - install -Dm644 LICENSE /app/share/licenses/io.github.tata727105.Spotirust/LICENSE
+      - install -Dm644 crates/spotirust-core/src/playplay/data/NOTICE.md /app/share/licenses/io.github.tata727105.Spotirust/PLAYPLAY_NOTICE.md
+    sources:
+      - type: git
+        url: https://github.com/tata727105-rgb/spotirust.git
+        tag: v0.1.8
+      - cargo-sources.json
+      - type: file
+        path: io.github.tata727105.Spotirust.desktop
+      - type: file
+        path: io.github.tata727105.Spotirust.metainfo.xml

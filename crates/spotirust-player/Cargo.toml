@@ -1,0 +1,19 @@
+[package]
+name = "spotirust-player"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+lab = ["spotirust-audio/lab"]
+
+[dependencies]
+spotirust-core = { path = "../spotirust-core" }
+spotirust-audio = { path = "../spotirust-audio" }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# Its silent output, so tests of the whole player are not heard.
+spotirust-audio = { path = "../spotirust-audio", features = ["lab"] }
