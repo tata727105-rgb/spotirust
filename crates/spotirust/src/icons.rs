@@ -190,6 +190,7 @@ mod tests {
         assert!(!restore_theme(&theme) && !theme.exists());
         let old = b"\x89PNG\r\n\x1a\nComment\0Spotirust icon";
         std::fs::create_dir_all(file(48).parent().unwrap()).unwrap();
+        std::fs::create_dir_all(file(512).parent().unwrap()).unwrap();
         std::fs::write(file(48), old).unwrap();
         std::fs::write(file(512), old).unwrap();
         assert!(restore_theme(&theme));
