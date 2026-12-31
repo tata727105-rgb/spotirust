@@ -21,7 +21,7 @@ TARGET="${CARGO_TARGET_DIR:-$ROOT/target}"
 BIN="${1:-$TARGET/release/Spotirust}"
 CLI="${2:-$TARGET/release/spotirust-cli}"
 OUT="${OUT:-$ROOT/dist/linux}"
-ICON="$ROOT/assets/macos/Spotirust.icon/Assets/spotirust.png"
+ICON="$ROOT/assets/spotirust.png"
 
 test -f "$BIN" || { echo "missing binary: $BIN"; exit 1; }
 test -f "$CLI" || { echo "missing CLI: $CLI"; exit 1; }
