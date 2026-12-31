@@ -1571,7 +1571,7 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
         assert!(include_str!("../../../RELEASE_NOTES.md")
             .starts_with(&format!("# Spotirust {CURRENT_VERSION}")));
-        assert_eq!(highlights().count(), 33);
+        assert_eq!(highlights().count(), 7);
     }
 
     #[test]

@@ -1,206 +1,153 @@
-//! The icon of the app. The listener picks one, and the system shows it wherever it shows Spotirust: on the
-//! window, in the tray, and on what starts it. A Mac has a setting of its own for the look of all icons,
-//! which `assets/macos/Spotirust.icon` follows.
+//! The icon of the app. The system shows it wherever it shows Spotirust: on the window, in the tray,
+//! and on what starts it. A Mac has a setting of its own for the look of all icons, which
+//! `assets/macos/Spotirust.icon` follows.
 use super::*;
-use rust_glass::{accessibility::Role, WindowIcon};
+use rust_glass::WindowIcon;
 use std::cell::Cell;
-use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::Mutex;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum AppIcon {
-    /// The one of the program itself.
-    #[default]
-    Glass,
-    Dark,
-    Silver,
-    Graphite,
-    Midnight,
-    /// From before 0.2.2.
-    Classic,
+/// A file with pictures of 16 to 256 pixels.
+fn ico() -> &'static [u8] {
+    include_bytes!("../../../assets/spotirust.ico")
 }
 
-/// One from a later version must not cost the listener all the other settings.
-pub fn known<'de, D: serde::Deserializer<'de>>(from: D) -> Result<AppIcon, D::Error> {
-    let name = <serde_json::Value as serde::Deserialize>::deserialize(from)?;
-    Ok(serde_json::from_value(name).unwrap_or_default())
+/// The pictures in its file, the smallest first, with their sizes.
+fn pictures() -> impl Iterator<Item = (u32, &'static [u8])> {
+    let ico = ico();
+    let int = move |at: usize, bytes: usize| ico[at..at + bytes].iter().rev().fold(0, |n, b| n << 8 | *b as usize);
+    (0..int(4, 2)).map(move |n| {
+        let entry = 6 + n * 16;
+        let from = int(entry + 12, 4);
+        // 256 does not fit into the byte.
+        ((ico[entry] as u32 + 255) % 256 + 1, &ico[from..from + int(entry + 8, 4)])
+    })
 }
 
-/// Whether there is a choice.
-pub const TO_CHOOSE: bool = !cfg!(target_os = "macos");
-
-impl AppIcon {
-    pub const ALL: [(Self, &'static str); 6] = [
-        (Self::Glass, "Default"),
-        (Self::Dark, "Dark"),
-        (Self::Graphite, "Graphite"),
-        (Self::Silver, "Silver"),
-        (Self::Midnight, "Midnight"),
-        (Self::Classic, "Classic"),
-    ];
-
-    /// A file with pictures of 16 to 256 pixels, from `scripts/app-icons.py`.
-    fn ico(self) -> &'static [u8] {
-        match self {
-            Self::Glass => include_bytes!("../../../assets/spotirust.ico"),
-            Self::Dark => include_bytes!("../../../assets/icons/dark.ico"),
-            Self::Silver => include_bytes!("../../../assets/icons/silver.ico"),
-            Self::Graphite => include_bytes!("../../../assets/icons/graphite.ico"),
-            Self::Midnight => include_bytes!("../../../assets/icons/midnight.ico"),
-            Self::Classic => include_bytes!("../../../assets/icons/classic.ico"),
-        }
-    }
-    /// 512 pixels.
-    #[cfg(all(unix, any(target_os = "linux", test)))]
-    fn large(self) -> &'static [u8] {
-        match self {
-            Self::Glass => include_bytes!("../../../assets/spotirust_logo_512.png"),
-            Self::Dark => include_bytes!("../../../assets/icons/dark.png"),
-            Self::Silver => include_bytes!("../../../assets/icons/silver.png"),
-            Self::Graphite => include_bytes!("../../../assets/icons/graphite.png"),
-            Self::Midnight => include_bytes!("../../../assets/icons/midnight.png"),
-            Self::Classic => include_bytes!("../../../assets/icons/classic.png"),
-        }
-    }
-    /// The pictures in its file, the smallest first, with their sizes.
-    fn pictures(self) -> impl Iterator<Item = (u32, &'static [u8])> {
-        let ico = self.ico();
-        let int = move |at: usize, bytes: usize| ico[at..at + bytes].iter().rev().fold(0, |n, b| n << 8 | *b as usize);
-        (0..int(4, 2)).map(move |n| {
-            let entry = 6 + n * 16;
-            let from = int(entry + 12, 4);
-            // 256 does not fit into the byte.
-            ((ico[entry] as u32 + 255) % 256 + 1, &ico[from..from + int(entry + 8, 4)])
-        })
-    }
-    /// The smallest picture with at least `size` pixels.
-    pub fn picture(self, size: u32) -> WindowIcon {
-        let (_, png) = self.pictures().find(|p| p.0 >= size).or_else(|| self.pictures().last()).expect("pictures in the icon");
-        let image = image::load_from_memory(png).expect("a picture in the icon").into_rgba8();
-        WindowIcon { width: image.width(), height: image.height(), rgba: image.into_raw() }
-    }
+/// The smallest picture with at least `size` pixels.
+pub fn picture(size: u32) -> WindowIcon {
+    let (_, png) = pictures().find(|p| p.0 >= size).or_else(|| pictures().last()).expect("pictures in the icon");
+    let image = image::load_from_memory(png).expect("a picture in the icon").into_rgba8();
+    WindowIcon { width: image.width(), height: image.height(), rgba: image.into_raw() }
 }
 
-static CHOSEN: AtomicU8 = AtomicU8::new(0);
-
-pub fn chosen() -> AppIcon {
-    let n = CHOSEN.load(Ordering::Relaxed);
-    AppIcon::ALL.map(|i| i.0).into_iter().find(|i| *i as u8 == n).unwrap_or_default()
-}
-
-/// Sets the icon, also outside of the window.
-pub fn set(icon: AppIcon) {
-    CHOSEN.store(icon as u8, Ordering::Relaxed);
-    if cfg!(test) || !TO_CHOOSE {
-        return;
-    }
-    let _ = std::thread::Builder::new().name("spotirust-icon".into()).spawn(move || {
-        // One after the other, so that the last one stays.
-        static TURN: Mutex<()> = Mutex::new(());
-        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-        everywhere(chosen());
-        tray::refresh_icon()
-    });
-}
-
-/// Gives the window the chosen icon, and again when that or the scale of the display changes.
+/// Gives the window the icon, and again when the scale of the display changes.
 pub fn follow(window: &Window) {
-    type Shown = (rust_glass::winit::window::WindowId, AppIcon, u32);
+    type Shown = (rust_glass::winit::window::WindowId, u32);
     thread_local! {
         static SHOWN: Cell<Option<Shown>> = const { Cell::new(None) };
     }
-    let now = (window.id(), chosen(), (window.scale_factor() * 100.) as u32);
-    let before = SHOWN.replace(Some(now));
-    if before != Some(now) {
-        show(window, now.1)
+    let now = (window.id(), (window.scale_factor() * 100.) as u32);
+    if SHOWN.replace(Some(now)) != Some(now) {
+        show(window)
     }
 }
 
 #[cfg(not(target_os = "macos"))]
-fn window_icon(icon: AppIcon, size: f64) -> Option<rust_glass::winit::window::Icon> {
-    let p = icon.picture(size.round() as u32);
+fn window_icon(size: f64) -> Option<rust_glass::winit::window::Icon> {
+    let p = picture(size.round() as u32);
     rust_glass::winit::window::Icon::from_rgba(p.rgba, p.width, p.height).ok()
 }
 
 #[cfg(windows)]
-fn show(window: &Window, icon: AppIcon) {
+fn show(window: &Window) {
     use rust_glass::winit::platform::windows::WindowExtWindows;
     let scale = window.scale_factor();
-    window.set_window_icon(window_icon(icon, 16. * scale));
+    window.set_window_icon(window_icon(16. * scale));
     // The taskbar shows this one, in 24 points.
-    window.set_taskbar_icon(window_icon(icon, 24. * scale));
+    window.set_taskbar_icon(window_icon(24. * scale));
     tray::refresh_icon()
 }
 
 /// X11 only. Wayland takes the icon of the desktop entry.
 #[cfg(not(any(windows, target_os = "macos")))]
-fn show(window: &Window, icon: AppIcon) {
-    window.set_window_icon(window_icon(icon, 64.))
+fn show(window: &Window) {
+    window.set_window_icon(window_icon(64.))
 }
 
 #[cfg(target_os = "macos")]
-fn show(_window: &Window, _icon: AppIcon) {}
+fn show(_window: &Window) {}
 
-/// Shortcuts have their icon from a file.
-#[cfg(windows)]
-fn everywhere(icon: AppIcon) {
-    let Ok(exe) = std::env::current_exe() else { return };
-    let dir = user_data::data_dir().join("icons");
-    let file = (icon != AppIcon::default()).then(|| dir.join(format!("{icon:?}.ico").to_lowercase()));
-    if let Some(file) = file.as_ref().filter(|f| std::fs::read(f).ok().as_deref() != Some(icon.ico())) {
-        if std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(file, icon.ico())).is_err() {
-            return;
-        }
-    }
-    let _ = setup::install::show_icon(&exe, &dir, file.as_deref());
+/// Restores the icon of the app where an older version left one of its other icons.
+pub fn restore() {
+    #[cfg(any(windows, target_os = "linux"))]
+    let _ = std::thread::Builder::new().name("spotirust-icon".into()).spawn(everywhere);
 }
 
 /// Whether the folders of the desktop are out of reach.
 #[cfg(target_os = "linux")]
-pub fn is_enclosed() -> bool {
+fn is_enclosed() -> bool {
     // A terminal in a snap passes its variables on to other programs.
     let snap = || std::env::var_os("SNAP").is_some_and(|dir| std::env::current_exe().is_ok_and(|exe| exe.starts_with(dir)));
     std::path::Path::new("/.flatpak-info").exists() || snap()
 }
-#[cfg(not(target_os = "linux"))]
-pub fn is_enclosed() -> bool {
-    false
+
+/// Shortcuts have their icon from the executable now.
+#[cfg(windows)]
+fn everywhere() {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let dir = user_data::data_dir().join("icons");
+    let _ = setup::install::restore_icon(&exe, &dir);
+    for name in ["classic.ico", "dark.ico", "graphite.ico", "midnight.ico", "silver.ico"] {
+        let _ = std::fs::remove_file(dir.join(name));
+    }
+    let _ = std::fs::remove_dir(&dir);
 }
 
-/// The menu of apps, and the window on Wayland. A picture in the folder of the user stands in for the one of
-/// the package.
+/// The menu of apps, and the window on Wayland.
 #[cfg(target_os = "linux")]
-fn everywhere(icon: AppIcon) {
+fn everywhere() {
     let data = user_data::data_dir();
     if let Some(base) = data.parent().filter(|p| p.is_absolute() && !is_enclosed()) {
-        place(icon, &base.join("icons/hicolor"));
+        restore_theme(&base.join("icons/hicolor"));
     }
 }
 
+/// The pictures of the old icon choices, all of which were made by us. The menu of apps keeps a
+/// picture the listener put there by hand.
 #[cfg(all(unix, any(target_os = "linux", test)))]
-fn place(icon: AppIcon, theme: &std::path::Path) -> bool {
-    // Every picture we ship counts, including the ones inside the ICOs that have no text marker.
-    let ours = |png: &[u8]| {
-        png.windows(10).take(200).any(|w| w == b"Spotirust icon")
-            || AppIcon::ALL.into_iter().any(|(icon, _)| icon.pictures().any(|(_, p)| p == png) || icon.large() == png)
-    };
+const LEGACY_GENERATED: [u64; 40] = [
+    0x37ae6211b484f5c6, 0x214e4d62d524d571, 0x9504ba295231a8d6, 0x4c19739319b33e4d,
+    0xefa8e6535cd1d7b3, 0x6b06e1e01f5b7e21, 0xef0d92634d057342, 0x72eef4e701a2021b,
+    0x63d3e8dc0a54676e, 0xf020f29460b46349, 0xcddd265031e428a2, 0x84bbc423d53b468b,
+    0xde63eda06ce92019, 0xe4af6887ef256203, 0x8c6e0549b3eb7fef, 0xfe13a73b7eea7540,
+    0xf82939a7758848f7, 0xe0e353b02defc4e3, 0xdff0ff95ab2128c7, 0x2a699a18ae6447fe,
+    0x65597a01c66389e9, 0xdfc93aca7a3d9dd7, 0x77fd9cf6a2283378, 0x67e7493e762c49a7,
+    0x7bb7d84c5cf5b912, 0xab7800fb8f354c9a, 0xf83672bd3adbe89a, 0x03bffdc173482b95,
+    0xbb87c08034c7545c, 0x35e3297901c66e7b, 0x360316b7396f6845, 0x3b0e2d0dc14002d1,
+    0x7d1956063a050a3f, 0x2821e1ad98e2bfc3, 0x157436eb4658fe0f, 0x0af2c989bdd39d1c,
+    0x9ded3df5177cbebe, 0x9e3f42e1a58897a2, 0x1cf227e06b375eb6, 0xab6fc2f23219b752,
+];
+
+#[cfg(all(unix, any(target_os = "linux", test)))]
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf29ce484222325u64, |h, &b| (h ^ b as u64).wrapping_mul(0x100000001b3))
+}
+
+/// The 512-pixel logo that older versions wrote to the theme.
+#[cfg(all(unix, any(target_os = "linux", test)))]
+const OLD_LOGO_512: u64 = 0xa2519c4d17710e39;
+
+#[cfg(all(unix, any(target_os = "linux", test)))]
+fn legacy_generated(png: &[u8]) -> bool {
+    const MARK: &[u8] = b"Spotirust icon";
+    let hash = fnv1a(png);
+    png.windows(MARK.len()).any(|w| w == MARK) || LEGACY_GENERATED.contains(&hash) || hash == OLD_LOGO_512
+}
+
+/// Takes the old choices out of the menu of apps without a package of its own, so the icon of the
+/// app shows. A picture somebody put there by hand stays.
+#[cfg(all(unix, any(target_os = "linux", test)))]
+fn restore_theme(theme: &std::path::Path) -> bool {
     let mut changed = false;
-    for (size, png) in icon.pictures().chain([(512, icon.large())]) {
+    for size in pictures().map(|p| p.0).chain([512]) {
         // The theme has no such folders.
         if size == 20 || size == 40 {
             continue;
         }
         let dir = theme.join(format!("{size}x{size}/apps"));
         let file = dir.join(format!("{APP_ID}.png"));
-        let there = std::fs::read(&file).ok();
-        // Without a package this is where the usual one is.
-        let wanted = icon != AppIcon::default() || size == 512 && there.is_some();
-        changed |= match &there {
-            // Somebody has put a picture of their own there.
-            Some(old) if !ours(old) || wanted && old == png => false,
-            Some(_) if !wanted => std::fs::remove_file(&file).is_ok(),
-            None if !wanted => false,
-            _ => std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&file, png)).is_ok(),
+        let Some(old) = std::fs::read(&file).ok() else { continue };
+        if legacy_generated(&old) {
+            changed |= std::fs::remove_file(&file).is_ok();
         }
     }
     if changed {
@@ -211,101 +158,50 @@ fn place(icon: AppIcon, theme: &std::path::Path) -> bool {
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-fn everywhere(_icon: AppIcon) {}
-
-impl Desk {
-    /// All icons next to each other.
-    pub fn app_icon(&mut self, ui: &mut Ui) {
-        const TILE: f32 = 60.;
-        let w = ui.available_width();
-        let hint = if is_enclosed() { tr("The menu of apps keeps its icon, since this package can’t change it.") } else { "" };
-        let hint = ui.layout_text(hint, &TextStyle::new(13.).wrap(w - 30.));
-        let head = if is_enclosed() { hint.size.y + 48. } else { 44. };
-        let columns = if w < 560. { 3 } else { 6 };
-        let line = TILE + 38.;
-        let a = row(ui, head + line * (6 / columns) as f32 + 8.);
-        ui.painter().fill(a, 13., Color::white(0.044));
-        text(ui, sub(a, 15., 12., w - 30., 22.), tr("App icon"), 15., Weight::Medium, WHITE);
-        ui.painter().text(vec2(a.left() + 15., a.top() + 36.), &hint, muted_color());
-        let pictures = *self.v.app_icons.get_or_insert_with(|| {
-            AppIcon::ALL.map(|(icon, _)| {
-                let p = icon.picture(256);
-                ui.ctx.add_image(p.width, p.height, p.rgba)
-            })
-        });
-        let cell = ((w - 16.) / columns as f32).min(92.);
-        // The first picture stands below the title.
-        let left = (19. - (cell - TILE) * 0.5).min(8.);
-        for (n, (icon, name)) in AppIcon::ALL.into_iter().enumerate() {
-            let (name, on) = (tr(name), self.extra.icon == icon);
-            let b = sub(a, left + (n % columns) as f32 * cell, head + (n / columns) as f32 * line, cell, line - 6.);
-            let (r, h) = hit_line(ui, ("app-icon", n), b, name);
-            if let Some(node) = ui.ctx.access_edit(r.id) {
-                node.label = format!("{}: {name}", tr("App icon"));
-                node.role = Role::RadioButton;
-                node.toggled(on);
-            }
-            let t = ui.ctx.animate_bool(r.id.with("on"), on, Tuning::SNAP).clamp(0., 1.);
-            let down = press(ui, &r);
-            let tile = rect(b.center().x - TILE * 0.5, b.top() + 4., TILE, TILE).snap(ui.ctx.pixels_per_point);
-            let mut p = ui.painter();
-            p.stroke(tile.expand(4.), TILE * 0.3 + 4., 2., accent_color().fade(t.max(h * 0.4)));
-            p.image(tile.shrink(down * 2.), 0., pictures[n], Rect::from_min_size(Vec2::ZERO, vec2(1., 1.)), Color::WHITE);
-            drop(p);
-            center(ui, rect(b.left(), tile.bottom() + 7., cell, 20.), name, 12.5, Weight::Medium, MUTED.lerp(WHITE, t.max(h)));
-            if r.clicked() && !on {
-                self.extra.icon = icon;
-                set(icon);
-                self.save()
-            }
-        }
-    }
-}
+fn everywhere() {}
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn every_icon_has_a_picture_for_every_size() {
-        for (icon, name) in AppIcon::ALL {
-            assert_eq!(icon.pictures().map(|p| p.0).collect::<Vec<_>>(), [16, 20, 24, 32, 40, 48, 64, 128, 256], "{name}");
-            for (wanted, got) in [(16, 16), (18, 20), (36, 40), (64, 64), (300, 256)] {
-                let p = icon.picture(wanted);
-                assert_eq!((p.width, p.height, p.rgba.len()), (got, got, (got * got * 4) as usize), "{name}");
-                assert!(p.rgba[3] < 30 && p.rgba[((got / 2 * got + got / 2) * 4 + 3) as usize] == 255, "{name} has round corners");
-            }
+    fn the_app_icon_has_a_picture_for_every_size() {
+        assert_eq!(pictures().map(|p| p.0).collect::<Vec<_>>(), [16, 20, 24, 32, 40, 48, 64, 128, 256]);
+        for (wanted, got) in [(16, 16), (18, 20), (36, 40), (64, 64), (300, 256)] {
+            let p = picture(wanted);
+            assert_eq!((p.width, p.height, p.rgba.len()), (got, got, (got * got * 4) as usize));
+            assert!(p.rgba[3] < 30 && p.rgba[((got / 2 * got + got / 2) * 4 + 3) as usize] == 255, "round corners");
         }
     }
 
     #[test]
-    fn an_icon_of_a_later_version_costs_no_settings() {
-        let read = |icon: &str| serde_json::from_str::<Extras>(&format!(r#"{{"icon":{icon},"zoom":2}}"#)).map(|e| (e.icon, e.zoom)).ok();
-        assert_eq!(read("\"Midnight\""), Some((AppIcon::Midnight, 2)));
-        assert_eq!(read("\"Aurora\""), Some((AppIcon::Glass, 2)));
-        assert_eq!(serde_json::from_str::<Extras>(r#"{"zoom":2}"#).unwrap().icon, AppIcon::Glass);
+    fn an_old_icon_setting_costs_no_settings() {
+        let zoom = |icon: &str| serde_json::from_str::<Extras>(&format!(r#"{{"icon":{icon},"zoom":2}}"#)).map(|e| e.zoom).ok();
+        assert_eq!(zoom("\"Midnight\""), Some(2));
+        assert_eq!(zoom("\"Aurora\""), Some(2));
+        assert_eq!(serde_json::from_str::<Extras>(r#"{"zoom":2}"#).unwrap().zoom, 2);
     }
 
     #[cfg(unix)]
     #[test]
-    fn the_menu_of_apps_gets_the_icon_and_loses_it_again() {
+    fn the_menu_of_apps_keeps_only_the_icon_of_the_app() {
         let theme = std::env::temp_dir().join(format!("spotirust-icons-{}", uuid::Uuid::new_v4()));
         let file = |size: u32| theme.join(format!("{size}x{size}/apps/{APP_ID}.png"));
-        assert!(!place(AppIcon::Glass, &theme) && !theme.exists(), "the package has it");
-        assert!(place(AppIcon::Dark, &theme) && !place(AppIcon::Dark, &theme));
-        assert_eq!(std::fs::read(file(512)).unwrap(), AppIcon::Dark.large());
-        assert!(file(16).exists() && !file(20).exists());
-        assert!(place(AppIcon::Glass, &theme));
-        assert!(!file(48).exists());
-        // Setup without a package has put the old one there.
-        std::fs::write(file(512), AppIcon::Classic.large()).unwrap();
-        assert!(place(AppIcon::Glass, &theme) && !place(AppIcon::Glass, &theme));
-        assert_eq!(std::fs::read(file(512)).unwrap(), AppIcon::Glass.large());
-        std::fs::write(file(48), "a picture of the listener").unwrap();
-        for icon in [AppIcon::Silver, AppIcon::Glass] {
-            place(icon, &theme);
-            assert_eq!(std::fs::read(file(48)).unwrap(), b"a picture of the listener");
-        }
+        assert!(!restore_theme(&theme) && !theme.exists());
+        let old = b"\x89PNG\r\n\x1a\nComment\0Spotirust icon";
+        std::fs::create_dir_all(file(48).parent().unwrap()).unwrap();
+        std::fs::write(file(48), old).unwrap();
+        std::fs::write(file(512), old).unwrap();
+        assert!(restore_theme(&theme));
+        assert!(!file(48).exists() && !file(512).exists());
+        assert!(!restore_theme(&theme));
+        // Setup without a package has put the old one there, and the listener may have their own.
+        let mine = b"a picture of the listener";
+        std::fs::write(file(48), mine).unwrap();
+        std::fs::write(file(512), mine).unwrap();
+        assert!(!restore_theme(&theme));
+        assert_eq!(std::fs::read(file(48)).unwrap(), mine);
+        assert_eq!(std::fs::read(file(512)).unwrap(), mine);
         std::fs::remove_dir_all(theme).unwrap()
     }
 }

@@ -88,7 +88,7 @@ pub fn refresh_language() {
     imp::refresh_language();
 }
 
-/// After [`crate::icons`] has another icon.
+/// Asks the tray to draw its icon again, or to read its size again.
 pub fn refresh_icon() {
     #[cfg(any(windows, target_os = "linux"))]
     imp::refresh_icon();
@@ -118,7 +118,7 @@ mod imp {
 mod imp {
     use super::Command;
     use crate::i18n::tr;
-    use crate::icons::{self, AppIcon};
+    use crate::icons;
     use std::collections::{HashMap, VecDeque};
     use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use std::sync::{Mutex, OnceLock};
@@ -179,19 +179,18 @@ mod imp {
     }
 
     fn icon_pixmap() -> Vec<Pixmap> {
-        let icon = icons::chosen();
         [16, 24, 32, 48, 64]
             .map(|size| {
-                let p = icon.picture(size);
+                let p = icons::picture(size);
                 let argb = p.rgba.chunks_exact(4).flat_map(|px| [px[3], px[0], px[1], px[2]]).collect();
                 (p.width as i32, p.height as i32, argb)
             })
             .to_vec()
     }
 
-    /// The desktop has the usual icon by this name. Another one it can only get as a picture.
+    /// The desktop has the icon by this name.
     fn icon_name() -> String {
-        if icons::chosen() == AppIcon::default() { crate::APP_ID.into() } else { String::new() }
+        crate::APP_ID.into()
     }
 
     fn sval(s: &str) -> OwnedValue {

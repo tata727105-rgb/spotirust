@@ -177,9 +177,8 @@ pub fn welcome_header(ui: &mut Ui, title: &str, subtitle: &str, t: f32, busy: bo
     let ember = if spotify { accent_color() } else { Color::hex(0xe4571e) };
     // Keep the bundled mark in the context so it is decoded once per window.
     let logo = ui.ctx.try_get::<ImageId>(Id::new("welcome-logo")).unwrap_or_else(|| {
-        const PNG: &[u8] = include_bytes!("../../../assets/spotirust_logo_512.png");
-        let image = image::load_from_memory(PNG).expect("bundled assets/spotirust_logo_512.png").into_rgba8();
-        let id = ui.ctx.add_image(image.width(), image.height(), image.into_raw());
+        let p = crate::icons::picture(256);
+        let id = ui.ctx.add_image(p.width, p.height, p.rgba);
         ui.ctx.set(Id::new("welcome-logo"), id);
         id
     });
@@ -229,7 +228,7 @@ pub fn welcome_header(ui: &mut Ui, title: &str, subtitle: &str, t: f32, busy: bo
     // Static Spotirust mark cropped from the bundled icon, with a warm halo.
     let disc = Rect::from_center_size(c, Vec2::splat(62.));
     p.arc(c, 29., 8., 0., std::f32::consts::TAU, orange.fade(0.22), ember.fade(0.12));
-    let mark = Rect::from_min_size(vec2(279. / 1024., 218. / 1024.), Vec2::splat(464. / 1024.));
+    let mark = Rect::from_min_size(Vec2::ZERO, Vec2::splat(1.));
     p.image(disc, Corner::Capsule, logo, mark, Color::WHITE);
     p.stroke(disc, Corner::Capsule, 1., orange.fade(0.35));
     drop(p);

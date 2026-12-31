@@ -546,7 +546,6 @@ impl App for Spotirust {
     fn sleep(&mut self, ctx: &mut Context) {
         self.glow = None;
         if let Some(d) = &mut self.desk {
-            d.v.app_icons = None;
             d.movie.release_video(ctx);
             d.v.mini_artwork.clear(ctx);
             d.art.sleep();
@@ -844,7 +843,7 @@ fn run_app() -> Result<(), String> {
         .and_then(|b| serde_json::from_slice::<model::Extras>(&b).ok());
     css::set_colors(stored.as_ref().map_or_else(Default::default, |e| e.colors));
     css::set_backdrop(stored.as_ref().is_some_and(|e| e.theme_background), false);
-    icons::set(stored.as_ref().map_or_else(Default::default, |e| e.icon));
+    icons::restore();
     if let Some(e) = &mut stored {
         themes::start(e.custom.as_deref(), e.theme.as_deref())
     }
@@ -873,7 +872,7 @@ fn run_app() -> Result<(), String> {
             visible: !app.start_minimized,
             title: user_data::OWN_NAME.unwrap_or(tr("Spotirust")).into(),
             app_id: APP_ID.into(),
-            icon: Some(icons::chosen().picture(64)),
+            icon: Some(icons::picture(64)),
             size: (1340. * USUAL, 844. * USUAL),
             min_size: MIN_SIZE,
             ..Default::default()

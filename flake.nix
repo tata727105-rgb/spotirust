@@ -62,7 +62,7 @@
           ];
 
           postInstall = ''
-            install -Dm644 assets/spotirust_logo.png \
+            install -Dm644 assets/macos/Spotirust.icon/Assets/spotirust.png \
               $out/share/icons/hicolor/512x512/apps/io.github.tata727105.Spotirust.png
             install -Dm644 packaging/linux/io.github.tata727105.Spotirust.desktop \
               $out/share/applications/io.github.tata727105.Spotirust.desktop

@@ -21,6 +21,7 @@ TARGET="${CARGO_TARGET_DIR:-$ROOT/target}"
 BIN="${1:-$TARGET/release/Spotirust}"
 CLI="${2:-$TARGET/release/spotirust-cli}"
 OUT="${OUT:-$ROOT/dist/linux}"
+ICON="$ROOT/assets/macos/Spotirust.icon/Assets/spotirust.png"
 
 test -f "$BIN" || { echo "missing binary: $BIN"; exit 1; }
 test -f "$CLI" || { echo "missing CLI: $CLI"; exit 1; }
@@ -37,7 +38,7 @@ install -m 755 "$BIN" "$COMMON/usr/bin/Spotirust"
 install -m 755 "$CLI" "$COMMON/usr/bin/spotirust-cli"
 strip --strip-unneeded "$COMMON/usr/bin/Spotirust" "$COMMON/usr/bin/spotirust-cli" 2>/dev/null || true
 install -m 755 "$COMMON/usr/bin/Spotirust" "$OUT/Spotirust-${VERSION}-linux-x86_64"
-install -m 644 "$ROOT/assets/spotirust_logo_512.png" "$COMMON/usr/share/icons/hicolor/512x512/apps/io.github.tata727105.Spotirust.png"
+install -m 644 "$ICON" "$COMMON/usr/share/icons/hicolor/512x512/apps/io.github.tata727105.Spotirust.png"
 install -m 644 "$ROOT/packaging/linux/io.github.tata727105.Spotirust.desktop" "$COMMON/usr/share/applications/io.github.tata727105.Spotirust.desktop"
 install -m 644 "$ROOT/packaging/linux/io.github.tata727105.Spotirust.metainfo.xml" "$COMMON/usr/share/metainfo/io.github.tata727105.Spotirust.metainfo.xml"
 KIND=""
@@ -132,7 +133,7 @@ cp "$(find "$WORK/rpmbuild/RPMS" -name '*.rpm' | head -1)" "$OUT/spotirust-${VER
 
 # Portable tar.gz
 mkdir -p "$WORK/tar/spotirust-${VERSION}-linux-x86_64"
-cp "$COMMON/usr/bin/Spotirust" "$COMMON/usr/bin/spotirust-cli" "$ROOT/assets/spotirust_logo_512.png" \
+cp "$COMMON/usr/bin/Spotirust" "$COMMON/usr/bin/spotirust-cli" "$ICON" \
    "$COMMON/usr/share/metainfo/io.github.tata727105.Spotirust.metainfo.xml" \
    "$ROOT/README.md" "$ROOT/LINUX.md" "$ROOT/LICENSE" "$COMMON/usr/share/doc/spotirust/copyright" \
    "$WORK/tar/spotirust-${VERSION}-linux-x86_64/"
@@ -154,7 +155,7 @@ EXEC="$(printf '%s' "$BIN/Spotirust" | sed -e 's/\\/\\\\\\\\/g' -e 's/["`$]/\\\\
 mkdir -p "$BIN" "$DATA/applications" "$DATA/metainfo" "$DATA/icons/hicolor/512x512/apps"
 install -m 755 "$DIR/Spotirust" "$BIN/Spotirust"
 install -m 755 "$DIR/spotirust-cli" "$BIN/spotirust-cli"
-install -m 644 "$DIR/spotirust_logo_512.png" "$DATA/icons/hicolor/512x512/apps/io.github.tata727105.Spotirust.png"
+install -m 644 "$DIR/spotirust.png" "$DATA/icons/hicolor/512x512/apps/io.github.tata727105.Spotirust.png"
 install -m 644 "$DIR/io.github.tata727105.Spotirust.metainfo.xml" "$DATA/metainfo/io.github.tata727105.Spotirust.metainfo.xml"
 cat > "$DATA/applications/io.github.tata727105.Spotirust.desktop" <<DESKTOP
 [Desktop Entry]
@@ -181,8 +182,8 @@ APPDIR="$WORK/AppDir"
 mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/512x512/apps" "$APPDIR/usr/share/metainfo" "$APPDIR/usr/share/doc/spotirust"
 cp -a "$COMMON/." "$APPDIR/"
 cp "$COMMON/usr/share/applications/io.github.tata727105.Spotirust.desktop" "$APPDIR/io.github.tata727105.Spotirust.desktop"
-cp "$ROOT/assets/spotirust_logo_512.png" "$APPDIR/io.github.tata727105.Spotirust.png"
-cp "$ROOT/assets/spotirust_logo_512.png" "$APPDIR/.DirIcon"
+cp "$ICON" "$APPDIR/io.github.tata727105.Spotirust.png"
+cp "$ICON" "$APPDIR/.DirIcon"
 printf '#!/bin/sh\nset -e\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/bin/Spotirust" "$@"\n' > "$APPDIR/AppRun"
 chmod 755 "$APPDIR/AppRun"
 TOOLS="${TOOLS:-$ROOT/dist/.cache-tools}"

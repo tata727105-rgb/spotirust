@@ -1,7 +1,7 @@
 name: spotirust
 title: Spotirust
 base: core24
-version: '0.1.8'
+version: '1.0.2'
 summary: Independent Spotify client with Liquid Glass UI
 description: |
   Spotirust is an independent native Spotify client written in Rust with its
@@ -85,7 +85,7 @@ parts:
         "$CRAFT_PART_INSTALL/usr/share/applications/io.github.tata727105.Spotirust.desktop"
       install -Dm644 packaging/linux/io.github.tata727105.Spotirust.metainfo.xml \
         "$CRAFT_PART_INSTALL/usr/share/metainfo/io.github.tata727105.Spotirust.metainfo.xml"
-      install -Dm644 assets/spotirust_logo_512.png \
+      install -Dm644 assets/macos/Spotirust.icon/Assets/spotirust.png \
         "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/io.github.tata727105.Spotirust.png"
       install -Dm644 LICENSE "$CRAFT_PART_INSTALL/usr/share/doc/spotirust/LICENSE"
       if [ -f crates/spotirust-core/src/playplay/data/NOTICE.md ]; then

@@ -100,7 +100,7 @@ pub fn startup() -> Option<Result<(), String>> {
                 tr("Spotirust Setup")
             }
             .into(),
-            icon: Some(crate::icons::AppIcon::default().picture(64)),
+            icon: Some(crate::icons::picture(64)),
             size: (610., 506.),
             min_size: (562., 478.),
             low_power: true,

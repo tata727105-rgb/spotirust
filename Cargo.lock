@@ -2608,108 +2608,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "spotirust"
-version = "1.0.0"
-dependencies = [
- "base64 0.22.1",
- "block2 0.6.2",
- "flate2",
- "futures-util",
- "image",
- "libc",
- "objc2 0.6.5",
- "objc2-app-kit 0.3.2",
- "objc2-foundation 0.3.2",
- "objc2-media-player",
- "spotirust-core",
- "spotirust-player",
- "protobuf",
- "protobuf-codegen",
- "reqwest",
- "ring",
- "rust-glass",
- "rust_h264",
- "serde",
- "serde_json",
- "tokio",
- "tokio-tungstenite",
- "uuid",
- "windows",
- "windows-registry",
- "winresource",
- "x11rb",
- "zbus",
-]
-
-[[package]]
-name = "spotirust-audio"
-version = "1.0.0"
-dependencies = [
- "claxon",
- "cpal",
- "futures",
- "lewton",
- "libc",
- "pulseaudio",
- "serde",
- "symphonia",
-]
-
-[[package]]
-name = "spotirust-cli"
-version = "1.0.0"
-dependencies = [
- "spotirust-audio",
- "spotirust-core",
- "spotirust-player",
- "spotirust-proto",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "spotirust-core"
-version = "1.0.0"
-dependencies = [
- "base64 0.22.1",
- "flate2",
- "spotirust-audio",
- "spotirust-proto",
- "quick-xml",
- "reqwest",
- "ring",
- "rusty-opus",
- "rusty_aac",
- "security-framework",
- "serde",
- "serde_json",
- "shine-rs",
- "tempfile",
- "tokio",
- "windows-sys 0.61.2",
- "zeroize",
-]
-
-[[package]]
-name = "spotirust-player"
-version = "1.0.0"
-dependencies = [
- "spotirust-audio",
- "spotirust-core",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "spotirust-proto"
-version = "1.0.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "parking"
 version = "2.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3701,6 +3599,108 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9571ea910ebd84c86af4b3ed27f9dbdc6ad06f17c5f96146b2b671e2976744f"
 dependencies = [
  "bitflags 2.13.2",
+]
+
+[[package]]
+name = "spotirust"
+version = "1.0.2"
+dependencies = [
+ "base64 0.22.1",
+ "block2 0.6.2",
+ "flate2",
+ "futures-util",
+ "image",
+ "libc",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "objc2-media-player",
+ "protobuf",
+ "protobuf-codegen",
+ "reqwest",
+ "ring",
+ "rust-glass",
+ "rust_h264",
+ "serde",
+ "serde_json",
+ "spotirust-core",
+ "spotirust-player",
+ "tokio",
+ "tokio-tungstenite",
+ "uuid",
+ "windows",
+ "windows-registry",
+ "winresource",
+ "x11rb",
+ "zbus",
+]
+
+[[package]]
+name = "spotirust-audio"
+version = "1.0.2"
+dependencies = [
+ "claxon",
+ "cpal",
+ "futures",
+ "lewton",
+ "libc",
+ "pulseaudio",
+ "serde",
+ "symphonia",
+]
+
+[[package]]
+name = "spotirust-cli"
+version = "1.0.2"
+dependencies = [
+ "serde_json",
+ "spotirust-audio",
+ "spotirust-core",
+ "spotirust-player",
+ "spotirust-proto",
+ "tokio",
+]
+
+[[package]]
+name = "spotirust-core"
+version = "1.0.2"
+dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "quick-xml",
+ "reqwest",
+ "ring",
+ "rusty-opus",
+ "rusty_aac",
+ "security-framework",
+ "serde",
+ "serde_json",
+ "shine-rs",
+ "spotirust-audio",
+ "spotirust-proto",
+ "tempfile",
+ "tokio",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
+
+[[package]]
+name = "spotirust-player"
+version = "1.0.2"
+dependencies = [
+ "serde",
+ "serde_json",
+ "spotirust-audio",
+ "spotirust-core",
+ "tokio",
+]
+
+[[package]]
+name = "spotirust-proto"
+version = "1.0.2"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

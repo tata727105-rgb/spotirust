@@ -122,30 +122,37 @@ fn link_target(path: &Path) -> Result<PathBuf> {
     }
 }
 
-/// Shortcuts to this copy, and its line among the installed apps, get the icon in `file`, or the one of the
-/// program. One that somebody has given another icon by hand keeps it. Ours are in `own`.
-pub fn show_icon(exe: &Path, own: &Path, file: Option<&Path>) -> Result<()> {
+/// Shortcuts to this copy, and its line among the installed apps, go back to the icon of the
+/// program where Spotirust had given them another one, kept in `own`. A shortcut that somebody has
+/// given another icon by hand keeps it.
+pub fn restore_icon(exe: &Path, own: &Path) -> Result<()> {
     let _apt = apartment()?;
     let pinned = folder(&FOLDERID_RoamingAppData).map(|p| p.join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"));
     for dir in [folder(&FOLDERID_Programs), folder(&FOLDERID_Desktop), pinned].into_iter().flatten() {
         for link in fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path()) {
             if link.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
-                let _ = dress(&link, exe, own, file);
+                let _ = dress(&link, exe, own);
             }
         }
     }
     if installed(exe) {
-        let icon = format!("\"{}\",0", file.unwrap_or(exe).display());
         let key = CURRENT_USER.options().read().write().open(KEY)?;
-        if key.get_string("DisplayIcon").ok().as_deref() != Some(&icon) {
-            key.set_string("DisplayIcon", icon)?;
+        if key.get_string("DisplayIcon").is_ok_and(|old| icon_in(&old, own)) {
+            key.set_string("DisplayIcon", format!("\"{}\",0", exe.display()))?;
         }
     }
     Ok(())
 }
 
-/// [`show_icon`] for one shortcut. Returns whether it was changed.
-fn dress(path: &Path, exe: &Path, own: &Path, file: Option<&Path>) -> Result<bool> {
+/// Whether a `DisplayIcon` value points into `own`.
+fn icon_in(value: &str, own: &Path) -> bool {
+    let path = value.strip_prefix('"').unwrap_or(value);
+    let path = path.strip_suffix("\",0").or_else(|| path.rsplit_once(',').map(|(p, _)| p)).unwrap_or(path);
+    Path::new(path.trim_end_matches('"')).parent() == Some(own)
+}
+
+/// [`restore_icon`] for one shortcut. Returns whether it was changed.
+fn dress(path: &Path, exe: &Path, own: &Path) -> Result<bool> {
     unsafe {
         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         let stored: IPersistFile = link.cast()?;
@@ -161,11 +168,10 @@ fn dress(path: &Path, exe: &Path, own: &Path, file: Option<&Path>) -> Result<boo
         buf[0] = 0;
         link.GetIconLocation(&mut buf, &mut index)?;
         let now = text(&buf)?;
-        let usual = now.as_os_str().is_empty() || same_target(&now, exe);
-        if index != 0 || !usual && now.parent() != Some(own) || file.map_or(usual, |f| f == now) {
+        if index != 0 || now.as_os_str().is_empty() || now.parent() != Some(own) {
             return Ok(false);
         }
-        link.SetIconLocation(&HSTRING::from(file.unwrap_or(exe).as_os_str()), 0)?;
+        link.SetIconLocation(&HSTRING::from(exe.as_os_str()), 0)?;
         stored.Save(&name, true)?;
         SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, Some(name.as_ptr().cast()), None);
         Ok(true)
@@ -524,23 +530,45 @@ mod tests {
             assert_eq!(fs::read(tmp.join("Unplugged").join("Spotirust.exe"))?, payload, "the old copy is left alone");
             let _apt = apartment()?;
             assert!(same_target(&link_target(&locations.menu)?, &exe));
-            // Another icon, and back. One from elsewhere stays, and so does the shortcut of another copy.
+            // Another icon of ours goes back. One from elsewhere stays, and so does the shortcut of another copy.
             let own = tmp.join("icons");
-            let [dark, silver] = ["dark.ico", "silver.ico"].map(|name| own.join(name));
-            let dress = |link: &Path, file| dress(link, &exe, &own, file);
-            for (file, changes) in [(None, false), (Some(dark.as_path()), true), (Some(&dark), false), (Some(&silver), true), (None, true), (None, false)] {
-                assert_eq!(dress(&locations.menu, file)?, changes, "{file:?}");
-            }
+            let dark = own.join("dark.ico");
+            assert!(icon_in(&format!("\"{}\",0", dark.display()), &own));
+            assert!(!icon_in(&format!("\"{}\",0", tmp.join("my own.ico").display()), &own));
+            assert!(!icon_in(&format!("\"{}\",0", exe.display()), &own));
+            let dress = |link: &Path| dress(link, &exe, &own);
+            let icon_of = |path: &Path| -> Result<(PathBuf, i32)> {
+                unsafe {
+                    let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+                    link.cast::<IPersistFile>()?.Load(&HSTRING::from(path.as_os_str()), STGM_READ)?;
+                    let mut buf = [0; 32768];
+                    let mut index = 0;
+                    link.GetIconLocation(&mut buf, &mut index)?;
+                    let text = String::from_utf16(&buf[..buf.iter().position(|&n| n == 0).unwrap_or(buf.len())])?;
+                    Ok((text.into(), index))
+                }
+            };
+            let set_icon = |path: &Path, file: &Path, index: i32| -> Result<()> {
+                unsafe {
+                    let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+                    let stored: IPersistFile = link.cast()?;
+                    let name = HSTRING::from(path.as_os_str());
+                    stored.Load(&name, STGM_READWRITE)?;
+                    link.SetIconLocation(&HSTRING::from(file.as_os_str()), index)?;
+                    Ok(stored.Save(&name, true)?)
+                }
+            };
+            assert!(!dress(&locations.menu)?);
+            set_icon(&locations.menu, &dark, 0)?;
+            assert!(dress(&locations.menu)? && !dress(&locations.menu)?);
+            assert_eq!(icon_of(&locations.menu)?, (exe.clone(), 0));
+            let mine = tmp.join("my own.ico");
+            set_icon(&locations.menu, &mine, 5)?;
+            assert!(!dress(&locations.menu)? && icon_of(&locations.menu)? == (mine.clone(), 5));
             let other = tmp.join("Other.lnk");
             shortcut(&other, &setup, true)?;
-            assert!(!dress(&other, Some(&dark))?);
-            unsafe {
-                let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
-                link.SetPath(&HSTRING::from(exe.as_os_str()))?;
-                link.SetIconLocation(&HSTRING::from(tmp.join("my own.ico").as_os_str()), 0)?;
-                link.cast::<IPersistFile>()?.Save(&HSTRING::from(other.as_os_str()), true)?;
-            }
-            assert!(!dress(&other, Some(&dark))? && !dress(&other, None)?);
+            set_icon(&other, &dark, 0)?;
+            assert!(!dress(&other)? && icon_of(&other)? == (dark.clone(), 0));
             assert!(same_target(&link_target(&locations.menu)?, &exe), "it still starts the program");
             shortcut(&desktop, &exe, false)?;
             shortcut(&locations.menu, &exe, false)?;
